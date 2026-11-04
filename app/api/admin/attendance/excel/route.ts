@@ -76,10 +76,14 @@ export async function GET(request: Request) {
   const safeInstrument = instrument.replace(/[^\p{L}\p{N}-]+/gu, "-");
   const safeShift = schedule.name.replace(/[^\p{L}\p{N}-]+/gu, "-");
   const filename = `attendance-${safeInstrument}-${safeShift}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const encodedFilename = encodeURIComponent(filename).replace(
+    /['()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`
+  );
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="${filename}"`
+      "Content-Disposition": `attachment; filename="attendance-${new Date().toISOString().slice(0, 10)}.xlsx"; filename*=UTF-8''${encodedFilename}`
     }
   });
 }
