@@ -1,98 +1,81 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
+import { PUBLIC_REGISTRATION_INSTRUMENTS } from "@/components/registration/types";
 import { requirePermission } from "@/lib/auth/rbac";
 import { prisma } from "@/lib/db";
 import { formatDays, SESSION_LABELS } from "@/lib/utils/labels";
-import { groupRegistrationsByAttendanceShift } from "@/lib/utils/attendance";
 
 export const runtime = "nodejs";
 
-function uniqueWorksheetName(name: string, usedNames: Set<string>) {
-  const base = name.replace(/[\\/:?*\[\]]/g, " ").trim().slice(0, 31) || "Shift";
-  let candidate = base;
-  let suffix = 2;
-  while (usedNames.has(candidate.toLowerCase())) {
-    const ending = ` (${suffix})`;
-    candidate = `${base.slice(0, 31 - ending.length)}${ending}`;
-    suffix += 1;
-  }
-  usedNames.add(candidate.toLowerCase());
-  return candidate;
-}
-
-export async function GET() {
+export async function GET(request: Request) {
   await requirePermission("reports:read");
 
+  const searchParams = new URL(request.url).searchParams;
+  const instrument = searchParams.get("instrument");
+  const scheduleId = searchParams.get("scheduleId");
+  if (
+    !instrument ||
+    !PUBLIC_REGISTRATION_INSTRUMENTS.includes(
+      instrument as (typeof PUBLIC_REGISTRATION_INSTRUMENTS)[number]
+    ) ||
+    !scheduleId
+  ) {
+    return NextResponse.json({ error: "Select a valid instrument and shift." }, { status: 400 });
+  }
+
+  const schedule = await prisma.schedule.findUnique({ where: { id: scheduleId } });
+  if (!schedule) {
+    return NextResponse.json({ error: "The selected shift was not found." }, { status: 404 });
+  }
+
   const registrations = await prisma.registration.findMany({
-    include: { schedule: true },
-    orderBy: [{ fullName: "asc" }, { department: "asc" }]
+    where: {
+      applicantType: "STUDENT",
+      packageType: "REGULAR",
+      department: instrument,
+      scheduleId
+    },
+    select: { fullName: true },
+    orderBy: { fullName: "asc" }
   });
-  const shifts = groupRegistrationsByAttendanceShift(registrations);
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Bete-Yared Training Center";
   workbook.created = new Date();
-  const usedSheetNames = new Set<string>();
-
-  if (shifts.length === 0) {
-    workbook.addWorksheet("Attendance").addRow(["No registrations available"]);
-  }
-
-  for (const [shiftIndex, shift] of shifts.entries()) {
-    const shiftTitle = [
-      shift.days.length ? formatDays(shift.days) : "",
-      shift.name,
-      shift.session ? SESSION_LABELS[shift.session] ?? shift.session : ""
-    ].filter(Boolean).join(" - ");
-    const sheet = workbook.addWorksheet(uniqueWorksheetName(shiftTitle, usedSheetNames), {
-      views: [{ state: "frozen", ySplit: 1 }]
-    });
-    sheet.columns = [
-      { key: "number", width: 10 },
-      { key: "name", width: 32 }
-    ];
-
-    sheet.mergeCells("A1:B1");
-    const title = sheet.getCell("A1");
-    title.value = shiftTitle;
-    title.font = { bold: true, size: 14, color: { argb: "FFFFFFFF" } };
-    title.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF204B5A" } };
-    title.alignment = { vertical: "middle" };
-    sheet.getRow(1).height = 28;
-
-    let tableStartRow = 3;
-    for (const [instrumentIndex, instrument] of shift.instruments.entries()) {
-      sheet.mergeCells(`A${tableStartRow}:B${tableStartRow}`);
-      const instrumentHeading = sheet.getCell(`A${tableStartRow}`);
-      instrumentHeading.value = instrument.name;
-      instrumentHeading.font = { bold: true, color: { argb: "FF204B5A" } };
-      instrumentHeading.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEAF1F2" } };
-      tableStartRow += 1;
-
-      const tableName = `Shift${shiftIndex + 1}Instrument${instrumentIndex + 1}`;
-      sheet.addTable({
-        name: tableName,
-        ref: `A${tableStartRow}`,
-        headerRow: true,
-        style: { theme: "TableStyleMedium2", showRowStripes: true },
-        columns: [
-          { name: "No.", filterButton: true },
-          { name: "Participant name", filterButton: true }
-        ],
-        rows: instrument.registrations.map((registration, index) => [
-          index + 1,
-          registration.fullName
-        ])
-      });
-      tableStartRow += instrument.registrations.length + 3;
-    }
-
-    if (shift.instruments.length === 0) {
-      sheet.addRow(["No participants"]);
-    }
-  }
+  const shiftTitle = [
+    schedule.days.length ? formatDays(schedule.days) : "",
+    schedule.name,
+    SESSION_LABELS[schedule.session] ?? schedule.session
+  ].filter(Boolean).join(" · ");
+  const sheet = workbook.addWorksheet(schedule.name.slice(0, 31) || "Shift", {
+    views: [{ state: "frozen", ySplit: 2 }]
+  });
+  sheet.columns = [
+    { key: "number", width: 10 },
+    { key: "name", width: 32 }
+  ];
+  sheet.mergeCells("A1:B1");
+  const title = sheet.getCell("A1");
+  title.value = `${shiftTitle} - ${instrument}`;
+  title.font = { bold: true, size: 14, color: { argb: "FFFFFFFF" } };
+  title.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF204B5A" } };
+  title.alignment = { vertical: "middle" };
+  sheet.getRow(1).height = 28;
+  sheet.addTable({
+    name: "AttendanceList",
+    ref: "A2",
+    headerRow: true,
+    style: { theme: "TableStyleMedium2", showRowStripes: true },
+    columns: [
+      { name: "No.", filterButton: true },
+      { name: "Participant name", filterButton: true }
+    ],
+    rows: registrations.map((registration, index) => [index + 1, registration.fullName])
+  });
 
   const buffer = await workbook.xlsx.writeBuffer();
-  const filename = `attendance-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const safeInstrument = instrument.replace(/[^\p{L}\p{N}-]+/gu, "-");
+  const safeShift = schedule.name.replace(/[^\p{L}\p{N}-]+/gu, "-");
+  const filename = `attendance-${safeInstrument}-${safeShift}-${new Date().toISOString().slice(0, 10)}.xlsx`;
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

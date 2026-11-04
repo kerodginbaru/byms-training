@@ -1,7 +1,7 @@
 import { requirePermission } from "@/lib/auth/rbac";
 import { prisma } from "@/lib/db";
 import { formatDays, SESSION_LABELS } from "@/lib/utils/labels";
-import { groupRegistrationsByAttendanceShift } from "@/lib/utils/attendance";
+import { PUBLIC_REGISTRATION_INSTRUMENTS } from "@/components/registration/types";
 import { AttendanceBrowser } from "./attendance-browser";
 
 export const dynamic = "force-dynamic";
@@ -10,25 +10,56 @@ export default async function AdminAttendancePage() {
   await requirePermission("reports:read");
 
   const registrations = await prisma.registration.findMany({
+    where: {
+      applicantType: "STUDENT",
+      packageType: "REGULAR",
+      department: { in: [...PUBLIC_REGISTRATION_INSTRUMENTS] },
+      scheduleId: { not: null }
+    },
     include: { schedule: true },
-    orderBy: [{ fullName: "asc" }, { department: "asc" }]
+    orderBy: [{ fullName: "asc" }]
   });
-  const shifts = groupRegistrationsByAttendanceShift(registrations);
-  const attendanceShifts = shifts.map((shift) => ({
-    id: shift.id,
-    title: [
-      shift.days.length ? formatDays(shift.days) : "",
-      shift.name,
-      shift.session ? SESSION_LABELS[shift.session] ?? shift.session : ""
-    ].filter(Boolean).join(" · "),
-    time: shift.startTime && shift.endTime
-      ? `${shift.startTime}–${shift.endTime}`
-      : null,
-    instruments: shift.instruments.map((instrument) => ({
-      name: instrument.name,
-      registrations: instrument.registrations.map(({ id, fullName }) => ({ id, fullName }))
-    }))
-  }));
+  const instrumentGroups = new Map(
+    PUBLIC_REGISTRATION_INSTRUMENTS.map((name) => [name, new Map<string, {
+      id: string;
+      title: string;
+      time: string | null;
+      registrations: { id: string; fullName: string }[];
+    }>()])
+  );
+
+  for (const registration of registrations) {
+    const schedule = registration.schedule;
+    const instrumentName = PUBLIC_REGISTRATION_INSTRUMENTS.find(
+      (name) => name === registration.department
+    );
+    if (!schedule || !instrumentName) continue;
+
+    const scheduleGroups = instrumentGroups.get(instrumentName);
+    if (!scheduleGroups) continue;
+    const shift = scheduleGroups.get(schedule.id) ?? {
+      id: schedule.id,
+      title: [
+        schedule.days.length ? formatDays(schedule.days) : "",
+        schedule.name,
+        SESSION_LABELS[schedule.session] ?? schedule.session
+      ].filter(Boolean).join(" · "),
+      time: `${schedule.startTime}–${schedule.endTime}`,
+      registrations: []
+    };
+    shift.registrations.push({ id: registration.id, fullName: registration.fullName });
+    scheduleGroups.set(schedule.id, shift);
+  }
+
+  const attendanceInstruments = PUBLIC_REGISTRATION_INSTRUMENTS.map((name) => {
+    const shifts = Array.from(instrumentGroups.get(name)?.values() ?? [])
+      .sort((a, b) => a.title.localeCompare(b.title));
+    return {
+      name,
+      count: shifts.reduce((total, shift) => total + shift.registrations.length, 0),
+      shifts
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -36,18 +67,12 @@ export default async function AdminAttendancePage() {
         <div>
           <h1 className="text-2xl font-bold text-ink-900">Attendance</h1>
           <p className="mt-1 text-sm text-ink-900/60">
-            Participants are grouped by shift and instrument.
+            Attendance lists include regular student registrations only.
           </p>
         </div>
-        <a
-          href="/api/admin/attendance/excel"
-          className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600"
-        >
-          Download Attendance (Excel)
-        </a>
       </div>
 
-      <AttendanceBrowser shifts={attendanceShifts} />
+      <AttendanceBrowser instruments={attendanceInstruments} />
     </div>
   );
 }
