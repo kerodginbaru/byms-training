@@ -47,8 +47,8 @@ export async function GET() {
       views: [{ state: "frozen", ySplit: 1 }]
     });
     sheet.columns = [
-      { key: "name", width: 32 },
-      { key: "attendance", width: 18 }
+      { key: "number", width: 10 },
+      { key: "name", width: 32 }
     ];
 
     sheet.mergeCells("A1:B1");
@@ -75,12 +75,12 @@ export async function GET() {
         headerRow: true,
         style: { theme: "TableStyleMedium2", showRowStripes: true },
         columns: [
-          { name: "Participant name", filterButton: true },
-          { name: "Attendance", filterButton: false }
+          { name: "No.", filterButton: true },
+          { name: "Participant name", filterButton: true }
         ],
-        rows: instrument.registrations.map((registration) => [
-          registration.fullName,
-          "☐"
+        rows: instrument.registrations.map((registration, index) => [
+          index + 1,
+          registration.fullName
         ])
       });
       tableStartRow += instrument.registrations.length + 3;
