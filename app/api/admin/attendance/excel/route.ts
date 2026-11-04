@@ -47,12 +47,11 @@ export async function GET() {
       views: [{ state: "frozen", ySplit: 1 }]
     });
     sheet.columns = [
-      { key: "number", width: 10 },
       { key: "name", width: 32 },
       { key: "attendance", width: 18 }
     ];
 
-    sheet.mergeCells("A1:C1");
+    sheet.mergeCells("A1:B1");
     const title = sheet.getCell("A1");
     title.value = shiftTitle;
     title.font = { bold: true, size: 14, color: { argb: "FFFFFFFF" } };
@@ -62,7 +61,7 @@ export async function GET() {
 
     let tableStartRow = 3;
     for (const [instrumentIndex, instrument] of shift.instruments.entries()) {
-      sheet.mergeCells(`A${tableStartRow}:C${tableStartRow}`);
+      sheet.mergeCells(`A${tableStartRow}:B${tableStartRow}`);
       const instrumentHeading = sheet.getCell(`A${tableStartRow}`);
       instrumentHeading.value = instrument.name;
       instrumentHeading.font = { bold: true, color: { argb: "FF204B5A" } };
@@ -76,12 +75,10 @@ export async function GET() {
         headerRow: true,
         style: { theme: "TableStyleMedium2", showRowStripes: true },
         columns: [
-          { name: "No.", filterButton: true },
           { name: "Participant name", filterButton: true },
           { name: "Attendance", filterButton: false }
         ],
-        rows: instrument.registrations.map((registration, index) => [
-          index + 1,
+        rows: instrument.registrations.map((registration) => [
           registration.fullName,
           "☐"
         ])
