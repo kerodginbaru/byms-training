@@ -8,6 +8,7 @@ import { AdminMobileNav } from "./mobile-nav";
 const NAV = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/registrations", label: "Registrations" },
+  { href: "/admin/attendance", label: "Attendance" },
   { href: "/admin/schedules", label: "Schedules" },
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/settings", label: "Settings" }
