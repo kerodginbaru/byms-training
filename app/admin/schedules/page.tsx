@@ -103,7 +103,7 @@ export default async function AdminSchedulesPage() {
                     {SESSION_LABELS[s.session]} · {s.startTime}–{s.endTime}
                   </td>
                   <td className="px-4 py-3">
-                    <form action={updateCapacity} className="flex items-center gap-2">
+                    <form action={updateCapacity} className="flex flex-wrap items-center gap-2">
                       <input type="hidden" name="id" value={s.id} />
                       <span className="text-xs">
                         {PUBLIC_REGISTRATION_INSTRUMENTS.map((instrument) =>
@@ -114,10 +114,18 @@ export default async function AdminSchedulesPage() {
                         name="capacity"
                         type="number"
                         min={1}
+                        max={500}
+                        step={1}
+                        aria-label={`Capacity for ${s.name}`}
                         defaultValue={s.capacity}
                         className="w-16 rounded border border-brand-200 px-1.5 py-0.5 text-sm"
                       />
-                      <button className="text-xs font-medium text-brand-600 hover:underline">Save</button>
+                      <button
+                        type="submit"
+                        className="shrink-0 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600"
+                      >
+                        Save
+                      </button>
                     </form>
                   </td>
                   <td className="px-4 py-3">
