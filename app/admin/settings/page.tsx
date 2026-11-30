@@ -14,7 +14,7 @@ function displayTime(value?: string | null) {
 export default async function AdminSettingsPage({
   searchParams
 }: {
-  searchParams: { error?: string; saved?: string };
+  searchParams: { error?: string; saved?: string; roundAdvanced?: string };
 }) {
   await requirePermission("settings:write");
   const settings = await prisma.settings.findUnique({ where: { id: 1 } });
@@ -58,6 +58,25 @@ export default async function AdminSettingsPage({
     redirect("/admin/settings?saved=1");
   }
 
+  async function openNextRegistrationRound() {
+    "use server";
+    await requirePermission("settings:write");
+    const nextRound = (settings?.currentRegistrationRound ?? 1) + 1;
+    await prisma.settings.upsert({
+      where: { id: 1 },
+      create: { id: 1, currentRegistrationRound: nextRound, registrationOpen: true },
+      update: {
+        currentRegistrationRound: { increment: 1 },
+        registrationOpen: true
+      }
+    });
+    revalidatePath("/admin/settings");
+    revalidatePath("/admin/registrations");
+    revalidatePath("/register");
+    revalidatePath("/");
+    redirect("/admin/settings?roundAdvanced=1");
+  }
+
   async function uploadLogo(formData: FormData) {
     "use server";
     await requirePermission("settings:write");
@@ -87,8 +106,26 @@ export default async function AdminSettingsPage({
           Settings saved successfully.
         </div>
       )}
+      {searchParams.roundAdvanced && (
+        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          Registration is open for Round {settings?.currentRegistrationRound ?? 1}. New registrations will be listed separately from previous rounds.
+        </div>
+      )}
 
-              <form action={saveSettings} className="space-y-6 rounded-2xl border border-brand-100 bg-white p-6">
+      <section className="rounded-2xl border border-brand-100 bg-white p-6">
+        <h2 className="text-lg font-semibold text-ink-900">Registration rounds</h2>
+        <p className="mt-2 text-sm text-ink-900/60">
+          Current round: <span className="font-semibold">Round {settings?.currentRegistrationRound ?? 1}</span>.
+          Starting a new round closes the current one and opens registration for new applicants.
+        </p>
+        <form action={openNextRegistrationRound} className="mt-4">
+          <button className="rounded-full bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-600">
+            Close Round {settings?.currentRegistrationRound ?? 1} &amp; Open Round {(settings?.currentRegistrationRound ?? 1) + 1}
+          </button>
+        </form>
+      </section>
+
+      <form action={saveSettings} className="space-y-6 rounded-2xl border border-brand-100 bg-white p-6">
         <Field label="Institution Name (Amharic)" name="institutionNameAm" defaultValue={settings?.institutionNameAm} />
         <Field label="Institution Name (English)" name="institutionNameEn" defaultValue={settings?.institutionNameEn} />
         <div className="grid gap-4 sm:grid-cols-2">

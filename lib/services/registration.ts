@@ -69,6 +69,7 @@ export async function createRegistration(input: RegistrationInput) {
 
       const registration = await tx.registration.create({
         data: {
+          registrationRound: settings?.currentRegistrationRound ?? 1,
           registrationNumber,
           fullName: data.fullName,
           phone: data.phone,
@@ -146,6 +147,7 @@ export async function createRegistration(input: RegistrationInput) {
 
       const registration = await tx.registration.create({
         data: {
+          registrationRound: settings?.currentRegistrationRound ?? 1,
           registrationNumber,
           fullName: data.fullName,
           phone: data.phone,

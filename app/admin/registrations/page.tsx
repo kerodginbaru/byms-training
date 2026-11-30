@@ -20,6 +20,7 @@ export default async function AdminRegistrationsPage({
     shiftId?: string;
     page?: string;
     missingConfessor?: string;
+    round?: string;
   };
 }) {
   await requirePermission("registrations:read");
@@ -41,10 +42,13 @@ export default async function AdminRegistrationsPage({
       { OR: [{ confessorParish: "NONE" }, { confessorParish: null }] }
     ];
   }
+  const parsedRound = Number(searchParams.round);
+  const selectedRound = Number.isInteger(parsedRound) && parsedRound > 0 ? parsedRound : null;
+  if (selectedRound) where.registrationRound = selectedRound;
   const selectedInstrument = TRAININGS_OFFERED.find((instrument) => instrument === searchParams.instrument);
   if (selectedInstrument) where.department = selectedInstrument;
 
-  const [allRegistrations, instrumentRegistrations] = await Promise.all([
+  const [allRegistrations, instrumentRegistrations, settings, registrationRoundCounts] = await Promise.all([
     prisma.registration.findMany({
       where,
       include: { schedule: true },
@@ -53,10 +57,24 @@ export default async function AdminRegistrationsPage({
     selectedInstrument
       ? Promise.resolve(null)
       : prisma.registration.findMany({
+          where: selectedRound ? { registrationRound: selectedRound } : {},
           select: { department: true }
-        })
+        }),
+    prisma.settings.findUnique({ where: { id: 1 }, select: { currentRegistrationRound: true } }),
+    prisma.registration.groupBy({
+      by: ["registrationRound"],
+      _count: { _all: true },
+      orderBy: { registrationRound: "asc" }
+    })
   ]);
 
+  const roundCounts = new Map(registrationRoundCounts.map(({ registrationRound, _count }) => [registrationRound, _count._all]));
+  const latestRound = Math.max(
+    1,
+    settings?.currentRegistrationRound ?? 1,
+    ...registrationRoundCounts.map(({ registrationRound }) => registrationRound)
+  );
+  const totalRoundRegistrations = registrationRoundCounts.reduce((total, round) => total + round._count._all, 0);
   const shiftGroups = groupRegistrationsByShift(allRegistrations);
   const registrationsByInstrument = new Map(TRAININGS_OFFERED.map((instrument) => [instrument, 0]));
   for (const registration of instrumentRegistrations ?? []) {
@@ -111,6 +129,27 @@ export default async function AdminRegistrationsPage({
         )}
       </div>
 
+      <section className="mt-6">
+        <h2 className="mb-3 text-sm font-semibold text-ink-900">Filter registrations by round</h2>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={buildQuery({ round: undefined, shiftId: undefined, page: undefined })}
+            className={`rounded-full border px-4 py-2 text-sm font-medium ${selectedRound === null ? "border-brand-500 bg-brand-500 text-white" : "border-brand-200 text-brand-700 hover:bg-brand-50"}`}
+          >
+            All rounds ({totalRoundRegistrations})
+          </Link>
+          {Array.from({ length: latestRound }, (_, index) => index + 1).map((round) => (
+            <Link
+              key={round}
+              href={buildQuery({ round: String(round), shiftId: undefined, page: undefined })}
+              className={`rounded-full border px-4 py-2 text-sm font-medium ${selectedRound === round ? "border-brand-500 bg-brand-500 text-white" : "border-brand-200 text-brand-700 hover:bg-brand-50"}`}
+            >
+              Round {round} ({roundCounts.get(round) ?? 0})
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {searchParams.missingConfessor === "true" && (
         <section className="mt-6">
           <h2 className="text-lg font-semibold text-ink-900">Registrations without a የንስሃ አባት</h2>
@@ -159,7 +198,7 @@ export default async function AdminRegistrationsPage({
       {selectedInstrument && searchParams.missingConfessor !== "true" && (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-ink-900">
-            {selectedInstrument}{selectedShift ? ` · ${selectedShift.days?.length ? formatDays(selectedShift.days) : selectedShift.name}` : " shifts"}
+            {selectedRound ? `Round ${selectedRound} · ` : ""}{selectedInstrument}{selectedShift ? ` · ${selectedShift.days?.length ? formatDays(selectedShift.days) : selectedShift.name}` : " shifts"}
           </h2>
           <Link
             href={buildQuery({ instrument: undefined, shiftId: undefined, page: undefined })}

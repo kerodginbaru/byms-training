@@ -36,6 +36,8 @@ Instruments Training Center, built for deployment on Vercel.
 - Schedule management (days, session, time, capacity, active/inactive)
 - Settings (fees, hero text, morning/afternoon times, registration
   open/closed, logo upload)
+- Registration rounds: close the current round and open the next one;
+  registrations remain assigned to their round and can be filtered by round
 - Admin user management (create/deactivate, role assignment)
 - Reports by type/year/schedule/payment status
 
