@@ -7,6 +7,13 @@ export const PAYMENT_ACCOUNT = {
   accountNumber: "1000138335438"
 };
 
+export const PAYMENT_METHODS: { name: string; accountNumber: string; accountName?: string }[] = [
+  { name: "Bank transfer", accountName: PAYMENT_ACCOUNT.accountName, accountNumber: PAYMENT_ACCOUNT.accountNumber },
+  { name: "BOA (Bank of Abyssinia)", accountNumber: "274052821" },
+  { name: "Nib Bank", accountNumber: "7000042948913" },
+  { name: "Telebirr", accountNumber: "0993184466" }
+];
+
 export type RegistrationGroupMember = {
   id: string;
   registrationNumber: string;

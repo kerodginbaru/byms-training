@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { formatCurrencyETB, formatCurrencyUSD } from "@/lib/utils/labels";
-import { PAYMENT_ACCOUNT } from "@/lib/utils/registration-grouping";
+import { PAYMENT_METHODS } from "@/lib/utils/registration-grouping";
 import { getPackagePrices, WizardState } from "./types";
 
 export function StepDocument({
@@ -69,9 +69,16 @@ export function StepDocument({
       </p>
 
       <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm text-ink-900/80">
-        <p className="font-semibold text-brand-700">የክፍያ መለያ</p>
-        <p className="mt-1">Account Name: {PAYMENT_ACCOUNT.accountName}</p>
-        <p>Account Number: {PAYMENT_ACCOUNT.accountNumber}</p>
+        <p className="font-semibold text-brand-700">የክፍያ መንገዶች / Payment options</p>
+        <p className="mt-1">Pay using any one of these methods:</p>
+        <ul className="mt-2 space-y-1">
+          {PAYMENT_METHODS.map((method) => (
+            <li key={method.name}>
+              <span className="font-medium">{method.name}:</span> {method.accountNumber}
+              {method.accountName ? ` · Account Name: ${method.accountName}` : ""}
+            </li>
+          ))}
+        </ul>
       </div>
 
       <div className="mt-4">

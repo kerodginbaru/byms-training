@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { getScheduleAvailability } from "@/lib/services/registration";
 import { RegistrationWizard } from "@/components/registration/registration-wizard";
-import { PAYMENT_ACCOUNT } from "@/lib/utils/registration-grouping";
+import { PAYMENT_METHODS } from "@/lib/utils/registration-grouping";
 
 export const metadata: Metadata = { title: "ይመዝገቡ" };
 export const dynamic = "force-dynamic";
@@ -24,9 +24,16 @@ export default async function RegisterPage() {
             የመጀመሪያ ወር ክፍያዎን ከከፈሉ በኋላ፣ የክፍያ ደረሰኝ ስክሪንሾት ወይም PDF ከ5 ሜባ ያልበለጠ እንዲያስገቡ ስለሚጠየቁ፣ ከመመዝገብዎ በፊት ዝግጁ ያድርጉት።
           </p>
           <div className="mt-3 rounded-lg border border-brand-200 bg-white/80 p-3">
-            <p className="font-semibold text-brand-700">የክፍያ መለያ</p>
-            <p className="mt-1">Account Name: {PAYMENT_ACCOUNT.accountName}</p>
-            <p>Account Number: {PAYMENT_ACCOUNT.accountNumber}</p>
+            <p className="font-semibold text-brand-700">የክፍያ መንገዶች / Payment options</p>
+            <p className="mt-1">ከሚከተሉት መንገዶች በማንኛውም አንዱ መክፈል ይችላሉ። You can pay using any one of these methods:</p>
+            <ul className="mt-2 space-y-1">
+              {PAYMENT_METHODS.map((method) => (
+                <li key={method.name}>
+                  <span className="font-medium">{method.name}:</span> {method.accountNumber}
+                  {method.accountName ? ` · Account Name: ${method.accountName}` : ""}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </div>
