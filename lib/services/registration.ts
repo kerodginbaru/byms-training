@@ -64,12 +64,13 @@ export async function createRegistration(input: RegistrationInput) {
       if (settings && !settings.registrationOpen) {
         throw new ScheduleUnavailableError();
       }
+      const registrationRound = settings?.currentRegistrationRound ?? 1;
 
       const registrationNumber = await nextRegistrationNumber(tx, year);
 
       const registration = await tx.registration.create({
         data: {
-          registrationRound: settings?.currentRegistrationRound ?? 1,
+          registrationRound,
           registrationNumber,
           fullName: data.fullName,
           phone: data.phone,
@@ -125,9 +126,10 @@ export async function createRegistration(input: RegistrationInput) {
       if (settings && !settings.registrationOpen) {
         throw new ScheduleUnavailableError();
       }
+      const registrationRound = settings?.currentRegistrationRound ?? 1;
 
       const reservedCount = await tx.registration.count({
-        where: { scheduleId: schedule.id, department: data.department }
+        where: { scheduleId: schedule.id, department: data.department, registrationRound }
       });
 
       if (reservedCount >= schedule.capacity) {
@@ -136,7 +138,7 @@ export async function createRegistration(input: RegistrationInput) {
 
       if (settings?.duplicatePhoneScheduleBlock !== false) {
         const duplicate = await tx.registration.findFirst({
-          where: { phone: data.phone, scheduleId: schedule.id }
+          where: { phone: data.phone, scheduleId: schedule.id, registrationRound }
         });
         if (duplicate) {
           throw new DuplicateRegistrationError();
@@ -147,7 +149,7 @@ export async function createRegistration(input: RegistrationInput) {
 
       const registration = await tx.registration.create({
         data: {
-          registrationRound: settings?.currentRegistrationRound ?? 1,
+          registrationRound,
           registrationNumber,
           fullName: data.fullName,
           phone: data.phone,
@@ -185,13 +187,17 @@ export async function createRegistration(input: RegistrationInput) {
 }
 
 export async function getScheduleAvailability() {
-  const schedules = await prisma.schedule.findMany({
-    where: { isActive: true },
-    orderBy: { name: "asc" }
-  });
+  const [schedules, settings] = await Promise.all([
+    prisma.schedule.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" }
+    }),
+    prisma.settings.findUnique({ where: { id: 1 }, select: { currentRegistrationRound: true } })
+  ]);
 
   const counts = await prisma.registration.groupBy({
     by: ["scheduleId", "department"],
+    where: { registrationRound: settings?.currentRegistrationRound ?? 1 },
     _count: { _all: true }
   });
 

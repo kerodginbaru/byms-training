@@ -13,10 +13,16 @@ const DAY_CODES = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
 export default async function AdminSchedulesPage() {
   await requirePermission("schedules:write");
 
-  const schedules = await prisma.schedule.findMany({ orderBy: { name: "asc" } });
+  const [schedules, settings] = await Promise.all([
+    prisma.schedule.findMany({ orderBy: { name: "asc" } }),
+    prisma.settings.findUnique({ where: { id: 1 }, select: { currentRegistrationRound: true } })
+  ]);
   const counts = await prisma.registration.groupBy({
     by: ["scheduleId", "department"],
-    where: { packageType: "REGULAR" },
+    where: {
+      packageType: "REGULAR",
+      registrationRound: settings?.currentRegistrationRound ?? 1
+    },
     _count: { _all: true }
   });
   const countMap = new Map<string | null, Record<string, number>>();

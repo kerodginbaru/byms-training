@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getScheduleAvailability } from "@/lib/services/registration";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const schedules = await getScheduleAvailability();

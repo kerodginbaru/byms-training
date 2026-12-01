@@ -11,9 +11,9 @@ import { describe, it, expect } from "vitest";
  *   npx vitest run tests/capacity.test.ts
  */
 describe.skip("createRegistration concurrency", () => {
-  it("never allows more than `capacity` registrations for one schedule (REGULAR package)", async () => {
+  it("scopes capacity and duplicate checks to the active round", async () => {
     const { prisma } = await import("@/lib/db");
-    const { createRegistration } = await import("@/lib/services/registration");
+    const { createRegistration, getScheduleAvailability } = await import("@/lib/services/registration");
 
     const schedule = await prisma.schedule.create({
       data: {
@@ -29,9 +29,26 @@ describe.skip("createRegistration concurrency", () => {
 
     await prisma.settings.upsert({
       where: { id: 1 },
-      create: { id: 1 },
-      update: { registrationOpen: true, duplicatePhoneScheduleBlock: false }
+      create: { id: 1, currentRegistrationRound: 2, registrationOpen: true, duplicatePhoneScheduleBlock: true },
+      update: { currentRegistrationRound: 2, registrationOpen: true, duplicatePhoneScheduleBlock: true }
     });
+
+    const testPrefix = `capacity-${Date.now()}`;
+    await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        prisma.registration.create({
+          data: {
+            registrationRound: 1,
+            registrationNumber: `${testPrefix}-old-${i}`,
+            fullName: `Previous Round User ${i}`,
+            phone: `25191${String(1000000 + i).padStart(7, "0")}`,
+            applicantType: "EMPLOYEE",
+            department: "በገና",
+            scheduleId: schedule.id
+          }
+        })
+      )
+    );
 
     const uploadedFiles = await Promise.all(
       Array.from({ length: 10 }).map(() =>
@@ -69,8 +86,12 @@ describe.skip("createRegistration concurrency", () => {
     expect(successCount).toBe(5); // exactly `capacity`, never more
 
     const finalCount = await prisma.registration.count({
-      where: { scheduleId: schedule.id }
+      where: { scheduleId: schedule.id, registrationRound: 2 }
     });
     expect(finalCount).toBe(5);
+
+    const currentAvailability = await getScheduleAvailability();
+    const currentSchedule = currentAvailability.find((item) => item.id === schedule.id);
+    expect(currentSchedule?.registeredByDepartment["በገና"]).toBe(5);
   });
 });
